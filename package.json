@@ -1,0 +1,17 @@
+{
+  "name": "wafa-net",
+  "version": "1.0.0",
+  "description": "تطبيق وفا نت لتحويلات جوال باي وبال باي",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/contacts": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
