@@ -1,0 +1,8 @@
+{
+  "appId": "com.wafanet.app",
+  "appName": "وفا نت",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
