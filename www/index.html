@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>وفا نت - WAFA NET</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --jawwal: #27ae60;
+            --palpay: #8e44ad;
+            --bg: #f8f9fa;
+        }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; padding: 15px; }
+        .card { background: white; width: 100%; max-width: 420px; border-radius: 25px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); overflow: hidden; margin: auto; border: 1px solid #eee; }
+        .header { background: var(--primary); color: white; padding: 20px; text-align: center; font-size: 1.4rem; font-weight: bold; letter-spacing: 1px; }
+        .content { padding: 20px; }
+        
+        .main-menu { display: flex; flex-direction: column; gap: 15px; }
+        .btn-main { 
+            padding: 18px; border-radius: 15px; border: none; font-size: 1.1rem; font-weight: bold; 
+            cursor: pointer; color: white; transition: 0.3s; box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+        .jawwal-bg { background: var(--jawwal); }
+        .pal-bg { background: var(--palpay); }
+        
+        .logo-circle { width: 25px; height: 25px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; }
+        .j-text { color: var(--jawwal); }
+        .p-text { color: var(--palpay); }
+
+        .pay-page { display: none; flex-direction: column; animation: fadeIn 0.4s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        label { display: block; margin-bottom: 8px; font-size: 0.95rem; color: #444; font-weight: 600; }
+        .phone-input-container { display: flex; gap: 8px; margin-bottom: 15px; }
+        .phone-input-container input { margin-bottom: 0; flex: 1; }
+        .contact-btn { background: #3498db; color: white; border: none; border-radius: 12px; padding: 0 15px; cursor: pointer; font-size: 0.9rem; font-weight: bold; }
+
+        input { width: 100%; padding: 15px; margin-bottom: 15px; border: 2px solid #eee; border-radius: 12px; box-sizing: border-box; font-size: 1.1rem; outline: none; }
+        .action-btn { background: var(--primary); color: white; border: none; padding: 16px; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .back-btn { background: #eee; color: #555; border: none; padding: 10px 18px; border-radius: 10px; margin-bottom: 20px; cursor: pointer; width: fit-content; font-weight: bold; }
+
+        .history-section { margin-top: 30px; }
+        .history-title { font-size: 1.1rem; font-weight: bold; color: var(--primary); margin-bottom: 15px; display: block; border-right: 4px solid var(--primary); padding-right: 10px; }
+        
+        .history-item { 
+            background: #fff; border: 1px solid #f0f0f0; padding: 15px; border-radius: 15px; margin-bottom: 12px; 
+            display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .item-jawwal { border-right: 6px solid var(--jawwal); }
+        .item-pal { border-right: 6px solid var(--palpay); }
+
+        .item-info b { display: block; font-size: 1.1rem; color: #222; margin-bottom: 5px; text-align: right; }
+        .item-details { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; color: #888; flex-wrap: wrap; direction: rtl; }
+        
+        .mini-logo { width: 18px; height: 18px; border-radius: 50%; color: white; font-size: 0.65rem; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+        .bg-j { background: var(--jawwal); }
+        .bg-p { background: var(--palpay); }
+        
+        .tag-jawwal { color: var(--jawwal); font-weight: bold; }
+        .tag-pal { color: var(--palpay); font-weight: bold; }
+
+        .amount-tag { font-weight: bold; font-size: 1.1rem; color: var(--primary); margin: 0 10px; white-space: nowrap; }
+        .delete-btn { background: #fff0f0; color: #e74c3c; border: 1px solid #ffcccc; border-radius: 50%; width: 35px; height: 35px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="header">وفا نت - WAFA NET</div>
+    <div class="content">
+        
+        <div id="mainPage" class="main-menu">
+            <button class="btn-main jawwal-bg" onclick="openPayPage('jawwal')">
+                <div class="logo-circle j-text">J</div> جوال باي - Jawwal Pay
+            </button>
+            <button class="btn-main pal-bg" onclick="openPayPage('pal')">
+                <div class="logo-circle p-text">P</div> بال باي - PalPay
+            </button>
+            
+            <div class="history-section">
+                <span class="history-title">آخر العمليات المحفوظة</span>
+                <div id="historyList"></div>
+            </div>
+        </div>
+
+        <div id="payPage" class="pay-page">
+            <button class="back-btn" onclick="goBack()">🏠 القائمة الرئيسية</button>
+            <h3 id="walletTitle" style="margin-top: 0; display: flex; align-items: center; gap: 10px;"></h3>
+            
+            <label>رقم هاتف المستلم</label>
+            <div class="phone-input-container">
+                <input type="tel" id="targetPhone" placeholder="05xxxxxxxx">
+                <button class="contact-btn" onclick="pickContact()">🏠 الأسماء</button>
+            </div>
+
+            <label>المبلغ (شيكل)</label>
+            <input type="number" id="amount" placeholder="أدخل المبلغ">
+
+            <div id="pinSection">
+                <label>الرقم السري للمحفظة</label>
+                <input type="password" id="pin" placeholder="****">
+            </div>
+            
+            <button class="action-btn" onclick="generateUSSD()">تحويل وحفظ المعامله</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentMode = '';
+    window.onload = displayHistory;
+
+    async function pickContact() {
+        if (!navigator.contacts) { alert("الميزة غير مدعومة"); return; }
+        try {
+            const contacts = await navigator.contacts.select(['tel'], { multiple: false });
+            if (contacts.length && contacts[0].tel.length) {
+                let clean = contacts[0].tel[0].replace(/[\s\-\(\)]/g, '');
+                if (clean.startsWith('00970')) clean = '0' + clean.slice(5);
+                else if (clean.startsWith('00972')) clean = '0' + clean.slice(5);
+                else if (clean.startsWith('+970')) clean = '0' + clean.slice(4);
+                else if (clean.startsWith('+972')) clean = '0' + clean.slice(4);
+                if (!clean.startsWith('05') && clean.startsWith('5')) clean = '0' + clean;
+                document.getElementById('targetPhone').value = clean;
+            }
+        } catch (ex) { console.log(ex); }
+    }
+
+    function openPayPage(mode) {
+        currentMode = mode;
+        document.getElementById('mainPage').style.display = 'none';
+        document.getElementById('payPage').style.display = 'flex';
+        const title = document.getElementById('walletTitle');
+        const pinSect = document.getElementById('pinSection');
+        if (mode === 'jawwal') {
+            title.innerHTML = `<div class="logo-circle" style="background:var(--jawwal); color:white;">J</div> جوال باي`;
+            title.style.color = "var(--jawwal)";
+            pinSect.style.display = 'block';
+        } else {
+            title.innerHTML = `<div class="logo-circle" style="background:var(--palpay); color:white;">P</div> بال باي`;
+            title.style.color = "var(--palpay)";
+            pinSect.style.display = 'none';
+        }
+    }
+
+    function goBack() {
+        document.getElementById('mainPage').style.display = 'flex';
+        document.getElementById('payPage').style.display = 'none';
+    }
+
+    function generateUSSD() {
+        const phone = document.getElementById('targetPhone').value;
+        const amt = document.getElementById('amount').value;
+        const pinCode = document.getElementById('pin').value;
+        if(!phone || !amt) { alert("يرجى إكمال البيانات"); return; }
+        let ussd = (currentMode === 'jawwal') 
+            ? `*110*1*${pinCode}*${phone}*${amt}*1#` 
+            : `*370*1*1*${phone}*${amt}#`;
+        saveTransfer(currentMode, phone, amt);
+        window.location.href = "tel:" + ussd.replace("#", encodeURIComponent("#"));
+    }
+
+    function saveTransfer(wallet, phone, amt) {
+        let history = JSON.parse(localStorage.getItem('wafa_history')) || [];
+        const now = new Date();
+        
+        let hours = now.getHours();
+        const ampm = hours >= 12 ? 'م' : 'ص';
+        hours = hours % 12;
+        hours = hours ? hours : 12; // الساعة 0 تصبح 12
+        const timeStr = hours + ":" + (now.getMinutes()<10?'0':'') + now.getMinutes() + " " + ampm;
+
+        history.unshift({ 
+            id: Date.now(), wallet, phone, amount: amt, 
+            d: now.getDate(), m: now.getMonth() + 1, y: now.getFullYear(), 
+            time: timeStr 
+        });
+        localStorage.setItem('wafa_history', JSON.stringify(history.slice(0, 15)));
+        displayHistory();
+    }
+
+    function displayHistory() {
+        const list = document.getElementById('historyList');
+        const history = JSON.parse(localStorage.getItem('wafa_history')) || [];
+        if(history.length === 0) { list.innerHTML = "<p style='text-align:center; color:#999;'>السجل فارغ</p>"; return; }
+        
+        list.innerHTML = history.map(item => {
+            const isJawwal = item.wallet === 'jawwal';
+            const tagClass = isJawwal ? 'tag-jawwal' : 'tag-pal';
+            const miniBg = isJawwal ? 'bg-j' : 'bg-p';
+            const letter = isJawwal ? 'J' : 'P';
+            const name = isJawwal ? 'جوال بي' : 'بال بي';
+            
+            return `
+            <div class="history-item ${isJawwal ? 'item-jawwal' : 'item-pal'}">
+                <div class="item-info">
+                    <b>${item.phone}</b>
+                    <div class="item-details">
+                        <div class="mini-logo ${miniBg}">${letter}</div>
+                        <span class="${tagClass}">${name}</span>
+                        <span>|</span>
+                        <span>${item.time}</span>
+                        <span>|</span>
+                        <span>${item.d || '--'}/${item.m || '--'}/${item.y || '----'}</span>
+                    </div>
+                </div>
+                <div style="display:flex; align-items:center;">
+                    <div class="amount-tag">${item.amount} شيكل</div>
+                    <button class="delete-btn" onclick="deleteEntry(${item.id})">✕</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function deleteEntry(id) {
+        if (confirm("حذف هذه العملية؟")) {
+            let history = JSON.parse(localStorage.getItem('wafa_history')) || [];
+            history = history.filter(item => item.id !== id);
+            localStorage.setItem('wafa_history', JSON.stringify(history));
+            displayHistory();
+        }
+    }
+</script>
+
+</body>
+</html>
