@@ -354,6 +354,28 @@
             justify-content: center;
             flex-shrink: 0;
         }
+        .exit-toast {
+            position: fixed;
+            bottom: calc(25px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(44, 62, 80, 0.95);
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.25);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s, transform 0.25s;
+            z-index: 9999;
+            white-space: nowrap;
+        }
+        .exit-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
     </style>
 </head>
 <body>
@@ -416,9 +438,31 @@
     </div>
 </div>
 
+<div id="exitToast" class="exit-toast">اضغط رجوع مرة أخرى للخروج من التطبيق</div>
+
 <script>
     let currentMode = '';
+    let lastBackPressTime = 0;
+    let exitToastTimer = null;
+
     window.onload = displayHistory;
+
+    function clearPayForm() {
+        document.getElementById('recipientName').value = '';
+        document.getElementById('targetPhone').value = '';
+        document.getElementById('amount').value = '';
+        document.getElementById('pin').value = '';
+    }
+
+    function showExitToast() {
+        const toast = document.getElementById('exitToast');
+        if (!toast) return;
+        toast.classList.add('show');
+        clearTimeout(exitToastTimer);
+        exitToastTimer = setTimeout(() => {
+            toast.classList.remove('show');
+        }, 2000);
+    }
 
     function normalizePhoneNumber(raw) {
         if (!raw) return '';
@@ -542,11 +586,15 @@
             pinSect.style.display = 'none';
         }
 
+        clearPayForm();
+
         if (prefillData) {
             document.getElementById('recipientName').value = prefillData.name || '';
             document.getElementById('targetPhone').value = normalizePhoneNumber(prefillData.phone || '');
-            document.getElementById('amount').value = '';
-            document.getElementById('pin').value = '';
+        }
+
+        if (!history.state || history.state.page !== 'pay') {
+            history.pushState({ page: 'pay' }, '');
         }
     }
 
@@ -568,11 +616,62 @@
         });
     }
 
-    function goBack() {
-        document.getElementById('pin').value = '';
+    function goBack(fromPopState = false) {
+        clearPayForm();
         document.getElementById('mainPage').style.display = 'flex';
         document.getElementById('payPage').style.display = 'none';
+
+        if (!fromPopState && history.state && history.state.page === 'pay') {
+            history.back();
+        }
     }
+
+    function setupBackNavigation() {
+        history.replaceState({ page: 'guard' }, '');
+        history.pushState({ page: 'main' }, '');
+
+        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (capApp && typeof capApp.addListener === 'function') {
+            capApp.addListener('backButton', () => {
+                const isPayOpen = document.getElementById('payPage').style.display === 'flex';
+                if (isPayOpen) {
+                    goBack(true);
+                    return;
+                }
+
+                const now = Date.now();
+                if (now - lastBackPressTime < 2000) {
+                    capApp.exitApp();
+                } else {
+                    lastBackPressTime = now;
+                    showExitToast();
+                }
+            });
+            return;
+        }
+
+        window.addEventListener('popstate', () => {
+            const isPayOpen = document.getElementById('payPage').style.display === 'flex';
+            if (isPayOpen) {
+                clearPayForm();
+                document.getElementById('mainPage').style.display = 'flex';
+                document.getElementById('payPage').style.display = 'none';
+                history.pushState({ page: 'main' }, '');
+                return;
+            }
+
+            const now = Date.now();
+            if (now - lastBackPressTime < 2000) {
+                history.back();
+            } else {
+                lastBackPressTime = now;
+                showExitToast();
+                history.pushState({ page: 'main' }, '');
+            }
+        });
+    }
+
+    window.addEventListener('DOMContentLoaded', setupBackNavigation);
 
     function dialCode(ussd) {
         window.location.href = "tel:" + ussd.replace(/#/g, encodeURIComponent("#"));
