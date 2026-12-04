@@ -2,7 +2,7 @@ name: Build Wafa Net APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -16,35 +16,50 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: '20'
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: "temurin"
-          java-version: "21"
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Add Android platform if missing
+      - name: Initialize Capacitor project if missing
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          else
-            npx cap sync android
+          if [ ! -f package.json ]; then
+            npm init -y
           fi
 
-      - name: Ensure READ_CONTACTS permission in AndroidManifest
+          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor-community/contacts
+
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+            npx cap init "Wafa Net" "com.wafanet.app" --web-dir="www"
+          fi
+
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Sync web assets with Capacitor Android
+        run: npx cap sync android
+
+      - name: Ensure contact permissions in AndroidManifest.xml
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "android.permission.READ_CONTACTS" "$MANIFEST"; then
-            sed -i '/<application/i \    <uses-permission android:name="android.permission.READ_CONTACTS" />' "$MANIFEST"
+          if [ -f "$MANIFEST" ]; then
+            if ! grep -q "android.permission.READ_CONTACTS" "$MANIFEST"; then
+              sed -i 's/<application/<uses-permission android:name="android.permission.READ_CONTACTS" \/>\n    <application/' "$MANIFEST"
+            fi
+            if ! grep -q "android.permission.WRITE_CONTACTS" "$MANIFEST"; then
+              sed -i 's/<application/<uses-permission android:name="android.permission.WRITE_CONTACTS" \/>\n    <application/' "$MANIFEST"
+            fi
           fi
 
       - name: Build Debug APK
-        working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
