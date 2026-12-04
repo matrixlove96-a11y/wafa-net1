@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>وفا نت - WAFA NET</title>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <style>
         :root {
             --primary: #2c3e50;
@@ -131,7 +133,7 @@
             font-weight: normal;
             margin-right: 4px;
         }
-        .phone-input-container { display: flex; gap: 8px; margin-bottom: 15px; }
+        .phone-input-container { display: flex; gap: 8px; margin-bottom: 10px; }
         .phone-input-container input { margin-bottom: 0; flex: 1; direction: ltr; text-align: right; }
         .contact-btn {
             background: #3498db;
@@ -145,6 +147,31 @@
             white-space: nowrap;
         }
         .contact-btn:active { opacity: 0.85; }
+
+        .scan-btn {
+            width: 100%;
+            background: #f0f7ff;
+            color: #1d5fa7;
+            border: 1.5px solid #c7defa;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: bold;
+            transition: background 0.15s, transform 0.12s;
+        }
+        .scan-btn:active { transform: scale(0.98); background: #e3f0ff; }
+        .scan-status {
+            font-size: 0.85rem;
+            color: #2c3e50;
+            background: #f8f9fa;
+            border: 1px solid #e2e6ea;
+            border-radius: 10px;
+            padding: 8px 10px;
+            margin-bottom: 14px;
+            display: none;
+        }
 
         input {
             width: 100%;
@@ -425,6 +452,12 @@
                 <button type="button" class="contact-btn" onclick="pickContact()">📒 الأسماء</button>
             </div>
 
+            <input type="file" id="scanImageInput" accept="image/*" capture="environment" style="display:none;" onchange="handleScanImage(event)">
+            <button type="button" class="scan-btn" onclick="document.getElementById('scanImageInput').click()">
+                📷 تصوير / اختيار صورة (QR أو رقم مكتوب)
+            </button>
+            <div id="scanStatus" class="scan-status"></div>
+
             <label>المبلغ (شيكل)</label>
             <input type="number" id="amount" inputmode="decimal" min="1" step="any" placeholder="أدخل المبلغ">
 
@@ -448,11 +481,28 @@
 
     window.addEventListener('load', displayHistory);
 
+    function clearScanStatus() {
+        const statusEl = document.getElementById('scanStatus');
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.style.display = 'none';
+        }
+    }
+
+    function setScanStatus(msg) {
+        const statusEl = document.getElementById('scanStatus');
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.textContent = msg;
+        }
+    }
+
     function clearPayForm() {
         document.getElementById('recipientName').value = '';
         document.getElementById('targetPhone').value = '';
         document.getElementById('amount').value = '';
         document.getElementById('pin').value = '';
+        clearScanStatus();
     }
 
     function showExitToast() {
@@ -494,6 +544,95 @@
         }
 
         return digits;
+    }
+
+    function extractPhoneFromText(rawText) {
+        if (!rawText) return '';
+        const normalizedText = String(rawText)
+            .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+            .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵٦٧٨٩'.indexOf(d));
+
+        const matches = normalizedText.match(/(?:\+?00)?(?:970|972)?0?5\d[\d\s\-().]{6,12}/g);
+        if (matches && matches.length > 0) {
+            for (const m of matches) {
+                const cleaned = normalizePhoneNumber(m);
+                if (cleaned && cleaned.length >= 9) {
+                    return cleaned;
+                }
+            }
+        }
+        return normalizePhoneNumber(normalizedText);
+    }
+
+    function readQrFromCanvas(canvas) {
+        if (typeof jsQR !== 'function') return null;
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imgData.data, imgData.width, imgData.height, {
+            inversionAttempts: 'attemptBoth'
+        });
+        return code && code.data ? code.data : null;
+    }
+
+    async function handleScanImage(event) {
+        const input = event.target;
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+
+        try {
+            setScanStatus('🔍 جارٍ فحص الصورة بحثًا عن QR...');
+            const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+
+            const img = await new Promise((resolve, reject) => {
+                const image = new Image();
+                image.onload = () => resolve(image);
+                image.onerror = reject;
+                image.src = dataUrl;
+            });
+
+            const canvas = document.createElement('canvas');
+            const maxDim = 1400;
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+            canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const qrData = readQrFromCanvas(canvas);
+            if (qrData) {
+                const phoneFromQr = extractPhoneFromText(qrData);
+                if (phoneFromQr) {
+                    document.getElementById('targetPhone').value = phoneFromQr;
+                    setScanStatus('✅ تم استخراج الرقم من QR: ' + phoneFromQr);
+                    return;
+                }
+            }
+
+            setScanStatus('🔤 لا يوجد QR، جارٍ قراءة الرقم من الصورة...');
+            if (typeof Tesseract === 'undefined' || !Tesseract.recognize) {
+                setScanStatus('⚠️ تعذر تشغيل قراءة النص من الصورة، أدخل الرقم يدويًا.');
+                return;
+            }
+
+            const ocrResult = await Tesseract.recognize(canvas.toDataURL('image/jpeg', 0.9), 'eng');
+            const extractedText = (ocrResult && ocrResult.data && ocrResult.data.text) || '';
+            const phoneFromText = extractPhoneFromText(extractedText);
+
+            if (phoneFromText) {
+                document.getElementById('targetPhone').value = phoneFromText;
+                setScanStatus('✅ تم استخراج الرقم من الصورة: ' + phoneFromText);
+            } else {
+                setScanStatus('⚠️ لم يتم العثور على رقم واضح في الصورة، جرّب تصويرًا أوضح أو أدخله يدويًا.');
+            }
+        } catch (err) {
+            setScanStatus('⚠️ حدث خطأ أثناء قراءة الصورة، جرّب مرة أخرى.');
+        } finally {
+            input.value = '';
+        }
     }
 
     function escapeHtml(text) {
