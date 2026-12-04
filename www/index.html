@@ -452,9 +452,8 @@
                 <button type="button" class="contact-btn" onclick="pickContact()">📒 الأسماء</button>
             </div>
 
-            <input type="file" id="scanImageInput" accept="image/*" style="display:none;" onchange="handleScanImage(event)">
             <button type="button" class="scan-btn" onclick="openCameraScanner()">
-                📷 فتح الكاميرا (QR أو رقم مكتوب)
+                📷 تصوير مباشر (QR أو رقم مكتوب)
             </button>
             <div id="scanStatus" class="scan-status"></div>
 
@@ -639,35 +638,12 @@
                 return;
             }
 
-            const fallbackInput = document.getElementById('scanImageInput');
-            if (fallbackInput) {
-                fallbackInput.click();
-            }
+            setScanStatus('⚠️ ميزة التصوير المباشر تعمل داخل تطبيق الأندرويد فقط.');
         } catch (err) {
             const msg = (err && err.message) ? err.message : '';
             if (!msg.toLowerCase().includes('cancel')) {
                 setScanStatus('⚠️ تعذر فتح الكاميرا، تأكد من منح الصلاحية وأعد المحاولة.');
             }
-        }
-    }
-
-    async function handleScanImage(event) {
-        const input = event.target;
-        const file = input && input.files && input.files[0];
-        if (!file) return;
-
-        try {
-            const dataUrl = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-            await processScannedImageDataUrl(dataUrl);
-        } catch (err) {
-            setScanStatus('⚠️ حدث خطأ أثناء قراءة الصورة، جرّب مرة أخرى.');
-        } finally {
-            input.value = '';
         }
     }
 
