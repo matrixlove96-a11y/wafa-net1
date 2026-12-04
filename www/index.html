@@ -452,9 +452,9 @@
                 <button type="button" class="contact-btn" onclick="pickContact()">📒 الأسماء</button>
             </div>
 
-            <input type="file" id="scanImageInput" accept="image/*" capture="environment" style="display:none;" onchange="handleScanImage(event)">
+            <input type="file" id="scanImageInput" accept="image/*" style="display:none;" onchange="handleScanImage(event)">
             <button type="button" class="scan-btn" onclick="document.getElementById('scanImageInput').click()">
-                📷 تصوير / اختيار صورة (QR أو رقم مكتوب)
+                📷 تصوير أو اختيار من الاستوديو (QR أو رقم)
             </button>
             <div id="scanStatus" class="scan-status"></div>
 
@@ -552,16 +552,19 @@
             .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
             .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵٦٧٨٩'.indexOf(d));
 
-        const matches = normalizedText.match(/(?:\+?00)?(?:970|972)?0?5\d[\d\s\-().]{6,12}/g);
-        if (matches && matches.length > 0) {
-            for (const m of matches) {
-                const cleaned = normalizePhoneNumber(m);
-                if (cleaned && cleaned.length >= 9) {
-                    return cleaned;
-                }
+        const matches = normalizedText.match(/(?:\+?00)?(?:970|972)?0?5\d[\d\s\-().]{6,14}/g);
+        if (!matches || matches.length === 0) {
+            return '';
+        }
+
+        for (const m of matches) {
+            const cleaned = normalizePhoneNumber(m);
+            if (/^05\d{8}$/.test(cleaned)) {
+                return cleaned;
             }
         }
-        return normalizePhoneNumber(normalizedText);
+
+        return '';
     }
 
     function readQrFromCanvas(canvas) {
