@@ -30,7 +30,7 @@ jobs:
             npm init -y
           fi
 
-          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor-community/contacts @capacitor/app
+          npm install --no-audit --no-fund @capacitor/core@^6.0.0 @capacitor/cli@^6.0.0 @capacitor/app@^6.0.0 @capacitor-community/contacts
 
           if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
             npx cap init "Wafa Net" "com.wafanet.app" --web-dir="www"
