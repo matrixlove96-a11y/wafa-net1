@@ -30,7 +30,7 @@ jobs:
             npm init -y
           fi
 
-          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor-community/contacts
+          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor-community/contacts @capacitor/app
 
           if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
             npx cap init "Wafa Net" "com.wafanet.app" --web-dir="www"
@@ -53,6 +53,75 @@ jobs:
             if ! grep -q "android.permission.WRITE_CONTACTS" "$MANIFEST"; then
               sed -i 's/<application/<uses-permission android:name="android.permission.WRITE_CONTACTS" \/>\n    <application/' "$MANIFEST"
             fi
+          fi
+
+      - name: Configure native back button handling in MainActivity.java
+        run: |
+          MAIN_ACTIVITY=$(find android/app/src/main -name "MainActivity.java" | head -n 1)
+          if [ -n "$MAIN_ACTIVITY" ]; then
+            PKG_NAME=$(grep -oE 'package [a-zA-Z0-9_.]+' "$MAIN_ACTIVITY" | head -n 1 | awk '{print $2}')
+            cat <<EOF > "$MAIN_ACTIVITY"
+package $PKG_NAME;
+
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.WebView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    private long lastBackPressTime = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                runOnUiThread(() -> {
+                    WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
+                    if (webView != null) {
+                        String js = "(function() {" +
+                            "var pay = document.getElementById('payPage');" +
+                            "var isOpen = pay && window.getComputedStyle(pay).display !== 'none';" +
+                            "if (isOpen) {" +
+                            "  if (typeof goBack === 'function') { goBack(true); }" +
+                            "  return 'OPEN';" +
+                            "}" +
+                            "return 'MAIN';" +
+                            "})();";
+
+                        webView.evaluateJavascript(js, value -> {
+                            String clean = value != null ? value.replace("\"", "") : "MAIN";
+                            if ("OPEN".equals(clean)) {
+                                return;
+                            }
+                            handleMainBack();
+                        });
+                    } else {
+                        handleMainBack();
+                    }
+                });
+            }
+        });
+    }
+
+    private void handleMainBack() {
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressTime < 2000) {
+            finishAffinity();
+        } else {
+            lastBackPressTime = now;
+            new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(this, "اضغط رجوع مرة أخرى للخروج من التطبيق", Toast.LENGTH_SHORT).show()
+            );
+        }
+    }
+}
+EOF
           fi
 
       - name: Build Debug APK
