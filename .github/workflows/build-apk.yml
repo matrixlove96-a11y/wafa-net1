@@ -30,7 +30,7 @@ jobs:
             npm init -y
           fi
 
-          npm install --no-audit --no-fund @capacitor/core@^6.0.0 @capacitor/cli@^6.0.0 @capacitor/app@^6.0.0 @capacitor-community/contacts
+          npm install --no-audit --no-fund @capacitor/core@^6.0.0 @capacitor/cli@^6.0.0 @capacitor/app@^6.0.0 @capacitor/camera@^6.0.0 @capacitor-community/contacts
 
           if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
             npx cap init "Wafa Net" "com.wafanet.app" --web-dir="www"
@@ -43,10 +43,13 @@ jobs:
       - name: Sync web assets with Capacitor Android
         run: npx cap sync android
 
-      - name: Ensure contact permissions in AndroidManifest.xml
+      - name: Ensure permissions in AndroidManifest.xml
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
+            if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
+              sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <application/' "$MANIFEST"
+            fi
             if ! grep -q "android.permission.READ_CONTACTS" "$MANIFEST"; then
               sed -i 's/<application/<uses-permission android:name="android.permission.READ_CONTACTS" \/>\n    <application/' "$MANIFEST"
             fi
