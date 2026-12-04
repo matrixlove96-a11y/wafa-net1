@@ -462,7 +462,7 @@
         clearTimeout(exitToastTimer);
         exitToastTimer = setTimeout(() => {
             toast.classList.remove('show');
-        }, 2000);
+        }, 2500);
     }
 
     function normalizePhoneNumber(raw) {
@@ -476,7 +476,7 @@
         }
 
         str = str.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-                 .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶٧٨٩'.indexOf(d));
+                 .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵٦٧٨٩'.indexOf(d));
 
         let digits = str.replace(/\D/g, '');
         if (!digits) return '';
@@ -593,10 +593,6 @@
             document.getElementById('recipientName').value = prefillData.name || '';
             document.getElementById('targetPhone').value = normalizePhoneNumber(prefillData.phone || '');
         }
-
-        if (!history.state || history.state.page !== 'pay') {
-            try { history.pushState({ page: 'pay' }, ''); } catch (_) {}
-        }
     }
 
     function refillFromHistory(id) {
@@ -617,14 +613,10 @@
         });
     }
 
-    function goBack(fromPopState = false) {
+    function goBack() {
         clearPayForm();
         document.getElementById('mainPage').style.display = 'flex';
         document.getElementById('payPage').style.display = 'none';
-
-        if (!fromPopState && history.state && history.state.page === 'pay') {
-            try { history.back(); } catch (_) {}
-        }
     }
 
     function handleAppBackButton() {
@@ -632,17 +624,15 @@
         const isPayOpen = payPageEl && window.getComputedStyle(payPageEl).display !== 'none';
 
         if (isPayOpen) {
-            goBack(true);
+            goBack();
             return;
         }
 
         const now = Date.now();
-        if (now - lastBackPressTime < 2000) {
+        if (now - lastBackPressTime < 2500) {
             const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
             if (capApp && typeof capApp.exitApp === 'function') {
                 capApp.exitApp();
-            } else {
-                window.close();
             }
         } else {
             lastBackPressTime = now;
@@ -650,67 +640,33 @@
         }
     }
 
-    function attachCapacitorBackListener() {
-        if (isBackListenerAttached) return true;
-        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-        if (capApp && typeof capApp.addListener === 'function') {
-            capApp.addListener('backButton', () => {
-                handleAppBackButton();
-            });
-            isBackListenerAttached = true;
-            return true;
-        }
-        return false;
-    }
-
     function setupBackNavigation() {
-        try {
-            history.replaceState({ page: 'guard' }, '');
-            history.pushState({ page: 'main' }, '');
-        } catch (_) {}
+        const tryAttach = () => {
+            if (isBackListenerAttached) return true;
+            const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+            if (capApp && typeof capApp.addListener === 'function') {
+                capApp.addListener('backButton', () => {
+                    handleAppBackButton();
+                });
+                isBackListenerAttached = true;
+                return true;
+            }
+            return false;
+        };
 
-        if (!attachCapacitorBackListener()) {
-            let tries = 0;
-            const retryInterval = setInterval(() => {
-                tries++;
-                if (attachCapacitorBackListener() || tries >= 25) {
-                    clearInterval(retryInterval);
+        if (!tryAttach()) {
+            let attempts = 0;
+            const timer = setInterval(() => {
+                attempts++;
+                if (tryAttach() || attempts >= 30) {
+                    clearInterval(timer);
                 }
-            }, 200);
+            }, 150);
         }
-
-        document.addEventListener('backbutton', (e) => {
-            e.preventDefault();
-            handleAppBackButton();
-        }, false);
-
-        window.addEventListener('popstate', () => {
-            const payPageEl = document.getElementById('payPage');
-            const isPayOpen = payPageEl && window.getComputedStyle(payPageEl).display !== 'none';
-            if (isPayOpen) {
-                clearPayForm();
-                document.getElementById('mainPage').style.display = 'flex';
-                payPageEl.style.display = 'none';
-                try { history.pushState({ page: 'main' }, ''); } catch (_) {}
-                return;
-            }
-
-            const now = Date.now();
-            if (now - lastBackPressTime < 2000) {
-                const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-                if (capApp && typeof capApp.exitApp === 'function') {
-                    capApp.exitApp();
-                }
-            } else {
-                lastBackPressTime = now;
-                showExitToast();
-                try { history.pushState({ page: 'main' }, ''); } catch (_) {}
-            }
-        });
     }
 
     if (document.readyState === 'loading') {
-        window.addEventListener('DOMContentLoaded', setupBackNavigation);
+        document.addEventListener('DOMContentLoaded', setupBackNavigation);
     } else {
         setupBackNavigation();
     }
