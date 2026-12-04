@@ -453,8 +453,8 @@
             </div>
 
             <input type="file" id="scanImageInput" accept="image/*" style="display:none;" onchange="handleScanImage(event)">
-            <button type="button" class="scan-btn" onclick="document.getElementById('scanImageInput').click()">
-                📷 تصوير أو اختيار من الاستوديو (QR أو رقم)
+            <button type="button" class="scan-btn" onclick="openCameraScanner()">
+                📷 فتح الكاميرا (QR أو رقم مكتوب)
             </button>
             <div id="scanStatus" class="scan-status"></div>
 
@@ -577,60 +577,93 @@
         return code && code.data ? code.data : null;
     }
 
+    async function processScannedImageDataUrl(dataUrl) {
+        if (!dataUrl) return;
+
+        setScanStatus('🔍 جارٍ فحص الصورة بحثًا عن QR...');
+        const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = reject;
+            image.src = dataUrl;
+        });
+
+        const canvas = document.createElement('canvas');
+        const maxDim = 1400;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+        canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const qrData = readQrFromCanvas(canvas);
+        if (qrData) {
+            const phoneFromQr = extractPhoneFromText(qrData);
+            if (phoneFromQr) {
+                document.getElementById('targetPhone').value = phoneFromQr;
+                setScanStatus('✅ تم استخراج الرقم من QR: ' + phoneFromQr);
+                return;
+            }
+        }
+
+        setScanStatus('🔤 لا يوجد QR، جارٍ قراءة الرقم من الصورة...');
+        if (typeof Tesseract === 'undefined' || !Tesseract.recognize) {
+            setScanStatus('⚠️ تعذر تشغيل قراءة النص من الصورة، أدخل الرقم يدويًا.');
+            return;
+        }
+
+        const ocrResult = await Tesseract.recognize(canvas.toDataURL('image/jpeg', 0.9), 'eng');
+        const extractedText = (ocrResult && ocrResult.data && ocrResult.data.text) || '';
+        const phoneFromText = extractPhoneFromText(extractedText);
+
+        if (phoneFromText) {
+            document.getElementById('targetPhone').value = phoneFromText;
+            setScanStatus('✅ تم استخراج الرقم من الصورة: ' + phoneFromText);
+        } else {
+            setScanStatus('⚠️ لم يتم العثور على رقم واضح في الصورة، جرّب تصويرًا أوضح أو أدخله يدويًا.');
+        }
+    }
+
+    async function openCameraScanner() {
+        try {
+            const capCamera = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Camera;
+            if (capCamera && typeof capCamera.getPhoto === 'function') {
+                const photo = await capCamera.getPhoto({
+                    resultType: 'dataUrl',
+                    source: 'CAMERA',
+                    quality: 85,
+                    correctOrientation: true
+                });
+                if (photo && photo.dataUrl) {
+                    await processScannedImageDataUrl(photo.dataUrl);
+                }
+                return;
+            }
+
+            const fallbackInput = document.getElementById('scanImageInput');
+            if (fallbackInput) {
+                fallbackInput.click();
+            }
+        } catch (err) {
+            const msg = (err && err.message) ? err.message : '';
+            if (!msg.toLowerCase().includes('cancel')) {
+                setScanStatus('⚠️ تعذر فتح الكاميرا، تأكد من منح الصلاحية وأعد المحاولة.');
+            }
+        }
+    }
+
     async function handleScanImage(event) {
         const input = event.target;
         const file = input && input.files && input.files[0];
         if (!file) return;
 
         try {
-            setScanStatus('🔍 جارٍ فحص الصورة بحثًا عن QR...');
             const dataUrl = await new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(reader.result);
                 reader.onerror = reject;
                 reader.readAsDataURL(file);
             });
-
-            const img = await new Promise((resolve, reject) => {
-                const image = new Image();
-                image.onload = () => resolve(image);
-                image.onerror = reject;
-                image.src = dataUrl;
-            });
-
-            const canvas = document.createElement('canvas');
-            const maxDim = 1400;
-            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-            canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
-            canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-
-            const qrData = readQrFromCanvas(canvas);
-            if (qrData) {
-                const phoneFromQr = extractPhoneFromText(qrData);
-                if (phoneFromQr) {
-                    document.getElementById('targetPhone').value = phoneFromQr;
-                    setScanStatus('✅ تم استخراج الرقم من QR: ' + phoneFromQr);
-                    return;
-                }
-            }
-
-            setScanStatus('🔤 لا يوجد QR، جارٍ قراءة الرقم من الصورة...');
-            if (typeof Tesseract === 'undefined' || !Tesseract.recognize) {
-                setScanStatus('⚠️ تعذر تشغيل قراءة النص من الصورة، أدخل الرقم يدويًا.');
-                return;
-            }
-
-            const ocrResult = await Tesseract.recognize(canvas.toDataURL('image/jpeg', 0.9), 'eng');
-            const extractedText = (ocrResult && ocrResult.data && ocrResult.data.text) || '';
-            const phoneFromText = extractPhoneFromText(extractedText);
-
-            if (phoneFromText) {
-                document.getElementById('targetPhone').value = phoneFromText;
-                setScanStatus('✅ تم استخراج الرقم من الصورة: ' + phoneFromText);
-            } else {
-                setScanStatus('⚠️ لم يتم العثور على رقم واضح في الصورة، جرّب تصويرًا أوضح أو أدخله يدويًا.');
-            }
+            await processScannedImageDataUrl(dataUrl);
         } catch (err) {
             setScanStatus('⚠️ حدث خطأ أثناء قراءة الصورة، جرّب مرة أخرى.');
         } finally {
