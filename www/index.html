@@ -444,8 +444,9 @@
     let currentMode = '';
     let lastBackPressTime = 0;
     let exitToastTimer = null;
+    let isBackListenerAttached = false;
 
-    window.onload = displayHistory;
+    window.addEventListener('load', displayHistory);
 
     function clearPayForm() {
         document.getElementById('recipientName').value = '';
@@ -475,7 +476,7 @@
         }
 
         str = str.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-                 .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+                 .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶٧٨٩'.indexOf(d));
 
         let digits = str.replace(/\D/g, '');
         if (!digits) return '';
@@ -594,13 +595,13 @@
         }
 
         if (!history.state || history.state.page !== 'pay') {
-            history.pushState({ page: 'pay' }, '');
+            try { history.pushState({ page: 'pay' }, ''); } catch (_) {}
         }
     }
 
     function refillFromHistory(id) {
-        const history = JSON.parse(localStorage.getItem('wafa_history')) || [];
-        const item = history.find(entry => String(entry.id) === String(id));
+        const historyData = JSON.parse(localStorage.getItem('wafa_history')) || [];
+        const item = historyData.find(entry => String(entry.id) === String(id));
         if (!item) return;
 
         let targetMode = 'jawwal_friend';
@@ -622,56 +623,97 @@
         document.getElementById('payPage').style.display = 'none';
 
         if (!fromPopState && history.state && history.state.page === 'pay') {
-            history.back();
+            try { history.back(); } catch (_) {}
         }
     }
 
-    function setupBackNavigation() {
-        history.replaceState({ page: 'guard' }, '');
-        history.pushState({ page: 'main' }, '');
+    function handleAppBackButton() {
+        const payPageEl = document.getElementById('payPage');
+        const isPayOpen = payPageEl && window.getComputedStyle(payPageEl).display !== 'none';
 
-        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-        if (capApp && typeof capApp.addListener === 'function') {
-            capApp.addListener('backButton', () => {
-                const isPayOpen = document.getElementById('payPage').style.display === 'flex';
-                if (isPayOpen) {
-                    goBack(true);
-                    return;
-                }
-
-                const now = Date.now();
-                if (now - lastBackPressTime < 2000) {
-                    capApp.exitApp();
-                } else {
-                    lastBackPressTime = now;
-                    showExitToast();
-                }
-            });
+        if (isPayOpen) {
+            goBack(true);
             return;
         }
 
+        const now = Date.now();
+        if (now - lastBackPressTime < 2000) {
+            const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+            if (capApp && typeof capApp.exitApp === 'function') {
+                capApp.exitApp();
+            } else {
+                window.close();
+            }
+        } else {
+            lastBackPressTime = now;
+            showExitToast();
+        }
+    }
+
+    function attachCapacitorBackListener() {
+        if (isBackListenerAttached) return true;
+        const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (capApp && typeof capApp.addListener === 'function') {
+            capApp.addListener('backButton', () => {
+                handleAppBackButton();
+            });
+            isBackListenerAttached = true;
+            return true;
+        }
+        return false;
+    }
+
+    function setupBackNavigation() {
+        try {
+            history.replaceState({ page: 'guard' }, '');
+            history.pushState({ page: 'main' }, '');
+        } catch (_) {}
+
+        if (!attachCapacitorBackListener()) {
+            let tries = 0;
+            const retryInterval = setInterval(() => {
+                tries++;
+                if (attachCapacitorBackListener() || tries >= 25) {
+                    clearInterval(retryInterval);
+                }
+            }, 200);
+        }
+
+        document.addEventListener('backbutton', (e) => {
+            e.preventDefault();
+            handleAppBackButton();
+        }, false);
+
         window.addEventListener('popstate', () => {
-            const isPayOpen = document.getElementById('payPage').style.display === 'flex';
+            const payPageEl = document.getElementById('payPage');
+            const isPayOpen = payPageEl && window.getComputedStyle(payPageEl).display !== 'none';
             if (isPayOpen) {
                 clearPayForm();
                 document.getElementById('mainPage').style.display = 'flex';
-                document.getElementById('payPage').style.display = 'none';
-                history.pushState({ page: 'main' }, '');
+                payPageEl.style.display = 'none';
+                try { history.pushState({ page: 'main' }, ''); } catch (_) {}
                 return;
             }
 
             const now = Date.now();
             if (now - lastBackPressTime < 2000) {
-                history.back();
+                const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+                if (capApp && typeof capApp.exitApp === 'function') {
+                    capApp.exitApp();
+                }
             } else {
                 lastBackPressTime = now;
                 showExitToast();
-                history.pushState({ page: 'main' }, '');
+                try { history.pushState({ page: 'main' }, ''); } catch (_) {}
             }
         });
     }
 
-    window.addEventListener('DOMContentLoaded', setupBackNavigation);
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', setupBackNavigation);
+    } else {
+        setupBackNavigation();
+    }
 
     function dialCode(ussd) {
         window.location.href = "tel:" + ussd.replace(/#/g, encodeURIComponent("#"));
@@ -720,7 +762,7 @@
     }
 
     function saveTransfer(wallet, mode, labelName, name, phone, amt) {
-        let history = JSON.parse(localStorage.getItem('wafa_history')) || [];
+        let historyData = JSON.parse(localStorage.getItem('wafa_history')) || [];
         const now = new Date();
 
         let hours = now.getHours();
@@ -729,7 +771,7 @@
         hours = hours ? hours : 12;
         const timeStr = hours + ":" + (now.getMinutes() < 10 ? '0' : '') + now.getMinutes() + " " + ampm;
 
-        history.unshift({
+        historyData.unshift({
             id: Date.now(),
             wallet,
             mode,
@@ -742,7 +784,7 @@
             y: now.getFullYear(),
             time: timeStr
         });
-        localStorage.setItem('wafa_history', JSON.stringify(history));
+        localStorage.setItem('wafa_history', JSON.stringify(historyData));
         displayHistory();
     }
 
@@ -810,9 +852,9 @@
         const list = document.getElementById('historyList');
         const searchContainer = document.getElementById('searchContainer');
         const searchInput = document.getElementById('searchInput');
-        const history = JSON.parse(localStorage.getItem('wafa_history')) || [];
+        const historyData = JSON.parse(localStorage.getItem('wafa_history')) || [];
 
-        if (history.length === 0) {
+        if (historyData.length === 0) {
             searchContainer.style.display = 'none';
             list.innerHTML = "<p style='text-align:center; color:#999;'>السجل فارغ</p>";
             return;
@@ -822,14 +864,14 @@
         const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
 
         const filtered = query
-            ? history.filter(item => {
+            ? historyData.filter(item => {
                 const nameMatch = (item.name || '').toLowerCase().includes(query);
                 const phoneMatch = (item.phone || '').toLowerCase().includes(query);
                 const amountMatch = String(item.amount || '').toLowerCase().includes(query);
                 const walletMatch = (item.labelName || '').toLowerCase().includes(query);
                 return nameMatch || phoneMatch || amountMatch || walletMatch;
             })
-            : history;
+            : historyData;
 
         if (filtered.length === 0) {
             list.innerHTML = "<p style='text-align:center; color:#999;'>لا توجد نتائج مطابقة للبحث</p>";
@@ -874,9 +916,9 @@
 
     function deleteEntry(id) {
         if (confirm("حذف هذه العملية؟")) {
-            let history = JSON.parse(localStorage.getItem('wafa_history')) || [];
-            history = history.filter(item => item.id !== id);
-            localStorage.setItem('wafa_history', JSON.stringify(history));
+            let historyData = JSON.parse(localStorage.getItem('wafa_history')) || [];
+            historyData = historyData.filter(item => item.id !== id);
+            localStorage.setItem('wafa_history', JSON.stringify(historyData));
             displayHistory();
         }
     }
